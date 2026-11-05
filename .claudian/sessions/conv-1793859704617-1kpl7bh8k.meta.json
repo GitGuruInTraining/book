@@ -4,7 +4,7 @@
   "title": "Questioning the first cause argument",
   "titleGenerationStatus": "success",
   "createdAt": 1793859704637,
-  "lastActivityAt": 1793859896780,
+  "lastActivityAt": 1793859993207,
   "sessionId": "e0a5d027-21e2-4d03-ae98-04eaff724980",
   "selectedModel": "opus",
   "providerState": {
@@ -13,11 +13,11 @@
   "linkedContentPath": "简单的逻辑学/章节/02 逻辑学的基本原理.md",
   "usage": {
     "model": "opus",
-    "inputTokens": 205,
+    "inputTokens": 204,
     "cacheCreationInputTokens": 0,
-    "cacheReadInputTokens": 31360,
+    "cacheReadInputTokens": 34688,
     "contextWindow": 1000000,
-    "contextTokens": 31565,
+    "contextTokens": 34892,
     "percentage": 3,
     "contextWindowIsAuthoritative": true
   }
