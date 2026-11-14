@@ -3,5 +3,6 @@
   "theme": "moonstone",
   "enabledCssSnippets": [
     "page-style"
-  ]
+  ],
+  "showRibbon": true
 }
