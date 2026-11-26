@@ -27,6 +27,7 @@ BANNED_PHRASES = [
 
 def collect_valid_targets(book_dir: Path, vault_root: Path | None) -> set[str]:
     targets = {book_dir.name}
+    targets.update(p.stem for p in book_dir.glob("*.md"))
     for sub in ("章节", "概念", "术语"):
         d = book_dir / sub
         if d.is_dir():
@@ -105,14 +106,23 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
             if src_len > 8000 and lines < 60:
                 flags.append(f"too short ({lines} lines for {src_len} source chars)")
 
-        raw_links = re.findall(r"\[\[([^\]]+)\]\]", text)
         broken = []
-        for raw in raw_links:
+        missing_embeds = []
+        for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", text):
+            is_embed, raw = m_link.group(1), m_link.group(2)
             target = raw.split("|", 1)[0].split("#", 1)[0].strip()
-            if target and target not in valid_targets:
+            if not target:
+                continue
+            if is_embed:
+                embed_path = (f.parent / target).resolve()
+                if not embed_path.is_file() and target not in valid_targets:
+                    missing_embeds.append(target)
+            elif target not in valid_targets:
                 broken.append(target)
         if broken:
             flags.append(f"broken wikilinks: {sorted(set(broken))}")
+        if missing_embeds:
+            flags.append(f"missing embeds: {sorted(set(missing_embeds))}")
 
         if flags:
             issues += 1
