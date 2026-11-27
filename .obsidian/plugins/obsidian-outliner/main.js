@@ -1599,16 +1599,20 @@ function getEditorViewFromHTMLElement(e) {
 }
 function isClickOnBullet(e) {
     let el = e.target;
+    let onHandle = false;
     while (el) {
+        // Native folding is a separate action, including its SVG children.
+        if (el.classList.contains("cm-fold-indicator")) {
+            return false;
+        }
         if (el.classList.contains("cm-formatting-list") ||
-            el.classList.contains("cm-fold-indicator") ||
             el.classList.contains("task-list-item-checkbox") ||
             el.hasAttribute("data-outliner-drag-handle")) {
-            return true;
+            onHandle = true;
         }
         el = el.parentElement;
     }
-    return false;
+    return onHandle;
 }
 function getEventDocument(e) {
     const target = e.target;
