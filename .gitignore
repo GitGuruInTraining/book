@@ -12,3 +12,6 @@ Desktop.ini
 # EPUB 解压缓存，不当进库
 西方哲学史讲演录/epub-western-philosophy-tmp/
 .book-work-*/
+
+# DSH 代码索引缓存（本机生成，不进库）
+.dsh-code-index/
