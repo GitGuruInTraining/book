@@ -2,7 +2,7 @@
   "userName": "",
   "permissionMode": "auto",
   "model": "haiku",
-  "effortLevel": "high",
+  "effortLevel": "max",
   "serviceTier": "default",
   "enableAutoTitleGeneration": true,
   "titleGenerationLocale": "",
@@ -53,7 +53,8 @@
       "loadUserSettings": true,
       "enableChrome": false,
       "visibleModels": [
-        "opus"
+        "opus",
+        "sonnet"
       ],
       "modelAliases": {},
       "environmentVariables": "",
@@ -61,9 +62,23 @@
       "selectedModels": [
         {
           "value": "opus",
-          "label": "deepseek-v4.1-flash",
+          "label": "deepseek-flash",
           "description": "Custom Opus model (1M context)",
-          "resolvedModel": "deepseek-v4.1-flash[1M]",
+          "resolvedModel": "deepseek-flash[1M]",
+          "reasoningMetadataResolved": true,
+          "supportedEffortLevels": [
+            "low",
+            "medium",
+            "high",
+            "xhigh",
+            "max"
+          ]
+        },
+        {
+          "value": "sonnet",
+          "label": "deepseek-v4-pro",
+          "description": "Custom Sonnet model (1M context)",
+          "resolvedModel": "deepseek-v4-pro[1M]",
           "reasoningMetadataResolved": true,
           "supportedEffortLevels": [
             "low",
@@ -149,7 +164,10 @@
     }
   },
   "settingsProvider": "claude",
-  "lastSelectedChatModel": null,
+  "lastSelectedChatModel": {
+    "providerId": "claude",
+    "model": "sonnet"
+  },
   "inlineEditModel": null,
   "savedProviderModel": {},
   "savedProviderEffort": {},
