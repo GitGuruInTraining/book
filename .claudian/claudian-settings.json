@@ -53,8 +53,8 @@
       "loadUserSettings": true,
       "enableChrome": false,
       "visibleModels": [
-        "opus",
-        "sonnet"
+        "sonnet",
+        "opus"
       ],
       "modelAliases": {},
       "environmentVariables": "",
@@ -62,9 +62,9 @@
       "selectedModels": [
         {
           "value": "opus",
-          "label": "deepseek-v4-1-flash-261017",
+          "label": "deepseek-flash",
           "description": "Custom Opus model (1M context)",
-          "resolvedModel": "deepseek-v4-1-flash-261017[1m]",
+          "resolvedModel": "deepseek-flash[1M]",
           "reasoningMetadataResolved": true,
           "supportedEffortLevels": [
             "low",
@@ -76,9 +76,9 @@
         },
         {
           "value": "sonnet",
-          "label": "deepseek-v4-1-flash-261017",
+          "label": "deepseek-v4-pro",
           "description": "Custom Sonnet model (1M context)",
-          "resolvedModel": "deepseek-v4-1-flash-261017[1m]",
+          "resolvedModel": "deepseek-v4-pro[1M]",
           "reasoningMetadataResolved": true,
           "supportedEffortLevels": [
             "low",
