@@ -62,9 +62,9 @@
       "selectedModels": [
         {
           "value": "opus",
-          "label": "deepseek-flash",
+          "label": "deepseek-v4-1-flash-261017",
           "description": "Custom Opus model (1M context)",
-          "resolvedModel": "deepseek-flash[1M]",
+          "resolvedModel": "deepseek-v4-1-flash-261017[1m]",
           "reasoningMetadataResolved": true,
           "supportedEffortLevels": [
             "low",
@@ -76,9 +76,9 @@
         },
         {
           "value": "sonnet",
-          "label": "deepseek-v4-pro",
+          "label": "deepseek-v4-1-flash-261017",
           "description": "Custom Sonnet model (1M context)",
-          "resolvedModel": "deepseek-v4-pro[1M]",
+          "resolvedModel": "deepseek-v4-1-flash-261017[1m]",
           "reasoningMetadataResolved": true,
           "supportedEffortLevels": [
             "low",
