@@ -108,9 +108,9 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
 
         bj_part = extract_section(text, "## 边界与当下", "## 记下")
         if bj_part:
-            if "**前提边界**" not in bj_part:
+            if "**前提边界" not in bj_part:
                 flags.append("missing '**前提边界**' in 边界与当下")
-            if not any(k in bj_part for k in ("**当代变形**", "**当代残留**", "**现代变形**")):
+            if not any(k in bj_part for k in ("**当代变形", "**当代残留", "**现代变形")):
                 flags.append("missing '**当代变形**' in 边界与当下")
 
         jx_part = extract_section(text, "## 记下", "## 核对")
@@ -148,17 +148,21 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
         for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", body_no_nav):
             is_embed, raw = m_link.group(1), m_link.group(2)
             target = raw.split("|", 1)[0].split("#", 1)[0].strip()
+            if target and not is_embed:
+                body_targets.add(target)
+        ch_links_map[f.stem] = body_targets
+
+        for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", text):
+            is_embed, raw = m_link.group(1), m_link.group(2)
+            target = raw.split("|", 1)[0].split("#", 1)[0].strip()
             if not target:
                 continue
             if is_embed:
                 embed_path = (f.parent / target).resolve()
                 if not embed_path.is_file() and target not in valid_targets:
                     missing_embeds.append(target)
-            else:
-                body_targets.add(target)
-                if target not in valid_targets:
-                    broken.append(target)
-        ch_links_map[f.stem] = body_targets
+            elif target not in valid_targets:
+                broken.append(target)
 
         if broken:
             flags.append(f"broken wikilinks: {sorted(set(broken))}")
@@ -186,7 +190,11 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
                 print(f"  [FAIL] {sub}/{cf.name}: missing '## 出现在'")
                 continue
             if sub == "概念":
-                listed = set(re.findall(r"\[\[([^\]]+)\]\]", ctext.split("## 出现在", 1)[1]))
+                listed = {
+                    raw.split("|", 1)[0].split("#", 1)[0].strip()
+                    for raw in re.findall(r"\[\[([^\]]+)\]\]", ctext.split("## 出现在", 1)[1])
+                }
+                listed.discard(book_dir.name)
                 actual = {cs for cs, lks in ch_links_map.items() if cf.stem in lks}
                 missing_in_card = sorted(actual - listed)
                 extra_in_card = sorted(listed - actual)
