@@ -17,6 +17,7 @@ Desktop.ini
 .dsh-code-index/
 
 # 原始电子书一律不进库（大文件，拆出来的章节/概念已单独入库）
+源书籍/
 *.epub
 *.mobi
 *.azw3
