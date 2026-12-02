@@ -1,0 +1,25 @@
+filters:
+  and:
+    - file.inFolder("现代西方哲学十五讲/术语")
+    - file.ext == "md"
+properties:
+  first_lecture:
+    displayName: 首现讲次
+  aliases:
+    displayName: 别称
+views:
+  - type: cards
+    name: 卡片
+    groupBy:
+      property: first_lecture
+      direction: ASC
+    order:
+      - file.name
+      - aliases
+      - first_lecture
+  - type: table
+    name: 全部术语
+    order:
+      - file.name
+      - aliases
+      - first_lecture

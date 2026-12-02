@@ -1,0 +1,26 @@
+filters:
+  and:
+    - file.inFolder("现代西方哲学十五讲/章节")
+    - file.ext == "md"
+formulas:
+  lecture_label: if(lecture == 0, "序", if(lecture == 16, "结束语", "第" + lecture.toString() + "讲"))
+properties:
+  lecture:
+    displayName: 讲次
+  status:
+    displayName: 状态
+  formula.lecture_label:
+    displayName: 讲次
+views:
+  - type: cards
+    name: 卡片
+    order:
+      - file.name
+      - formula.lecture_label
+      - status
+  - type: table
+    name: 按讲次
+    order:
+      - lecture
+      - file.name
+      - status
