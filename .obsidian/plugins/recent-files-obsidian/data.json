@@ -1,6 +1,10 @@
 {
   "recentFiles": [
     {
+      "basename": "阅读计划",
+      "path": "阅读计划.md"
+    },
+    {
       "basename": "13 名实的分离",
       "path": "乡土中国/章节/13 名实的分离.md"
     },
@@ -195,10 +199,6 @@
     {
       "basename": "01 龙飞凤舞",
       "path": "美的历程/章节/01 龙飞凤舞.md"
-    },
-    {
-      "basename": "00 读法",
-      "path": "全球通史/章节/00 读法.md"
     }
   ],
   "omittedPaths": [],
