@@ -607,11 +607,16 @@ button[class^=editingToolbarCommandsubItem]::after {
 }
 
 :is(#editingToolbarModalBar, #editingToolbarPopoverBar) button[class^=editingToolbarCommandsubItem]>.subitem button.menu-item:not(.editingToolbar-Divider-Line) {
-  background-color: transparent;
   line-height: 2em;
   display: inline-flex;
   box-shadow: none;
   align-items: center;
+}
+
+/* 透明背景只用于未悬停状态。若写在上面这条规则里，它的优先级高于 :hover 规则，
+   会导致二级菜单项 hover 时始终没有高亮背景。 */
+:is(#editingToolbarModalBar, #editingToolbarPopoverBar) button[class^=editingToolbarCommandsubItem]>.subitem button.menu-item:not(.editingToolbar-Divider-Line):not(:hover) {
+  background-color: transparent;
 }
 
 
@@ -1479,6 +1484,40 @@ body[data-editing-toolbar-ai-busy="true"]
   transform: translateX(50px);
 }
 
+
+/* Keep the top and floating color palettes connected to their triggers while hovering. */
+#editingToolbarModalBar:is([data-toolbar-style="following"], [data-toolbar-style="top"]) button.editingToolbarCommandsubItem-font-color {
+  position: relative;
+}
+
+#editingToolbarModalBar:is([data-toolbar-style="following"], [data-toolbar-style="top"]) button.editingToolbarCommandsubItem-font-color > .subitem {
+  inset: 100% auto auto 50%;
+  transform: translateX(-50%);
+  border: 0;
+  background: transparent;
+  transition: visibility 0s linear 300ms;
+}
+
+#editingToolbarModalBar:is([data-toolbar-style="following"], [data-toolbar-style="top"]) button.editingToolbarCommandsubItem-font-color:is(:nth-last-child(1), :nth-last-child(2)) > .subitem {
+  inset-inline: auto 0;
+  transform: none;
+}
+
+#editingToolbarModalBar:is([data-toolbar-style="following"], [data-toolbar-style="top"]) button.editingToolbarCommandsubItem-font-color:is(:first-child, :nth-child(2)) > .subitem {
+  inset-inline: 0 auto;
+  transform: none;
+}
+
+#editingToolbarModalBar:is([data-toolbar-style="following"], [data-toolbar-style="top"]) button.editingToolbarCommandsubItem-font-color:hover > .subitem {
+  transition: none;
+}
+
+#editingToolbarModalBar:is([data-toolbar-style="following"], [data-toolbar-style="top"]) button.editingToolbarCommandsubItem-font-color > .subitem > .x-color-picker-wrapper {
+  position: relative;
+  inset: auto;
+  transform: none;
+}
+
 .markdown-source-view.mod-cm6 .x-color-picker-wrapper table.x-color-picker-table#x-color-picker-table {
   width: unset;
   border-collapse: separate;
@@ -1603,7 +1642,9 @@ transition: none;
    Same specificity as the rule above, so it must stay after it. */
 body :is(#editingToolbarModalBar#editingToolbarModalBar, #editingToolbarPopoverBar#editingToolbarPopoverBar) button[class^=editingToolbarCommandsubItem]:not(:hover):not(.editingToolbar-Divider-Line) > .subitem > * {
 display: none;
-transition: display 0.15s allow-discrete;
+/* 与色板 300ms 的关闭宽限期对齐：过早收起会让面板在指针跨越按钮与面板之间时
+   失去布局盒、无法再被 hover 回来（#397/#399）。 */
+transition: display 0.3s allow-discrete;
 }
 #editingToolbarModalBar ~.canvas-controls{
   top: calc(var(--size-4-2) + 50px);
