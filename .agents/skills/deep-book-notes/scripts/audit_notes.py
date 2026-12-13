@@ -170,7 +170,7 @@ def check_links_and_embeds(
     broken: list[str] = []
     missing_embeds: list[str] = []
     embedded_names: set[str] = set()
-    for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", text):
+    for m_link in re.finditer(r"(!?)\[\[(.+?)\]\]", text):
         is_embed, raw = m_link.group(1), m_link.group(2)
         target = raw.split("|", 1)[0].split("#", 1)[0].strip()
         if not target:
@@ -271,7 +271,7 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
 
         body_no_nav = re.sub(r"^上一篇：.*$", "", text, flags=re.M)
         body_targets: set[str] = set()
-        for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", body_no_nav):
+        for m_link in re.finditer(r"(!?)\[\[(.+?)\]\]", body_no_nav):
             is_embed, raw = m_link.group(1), m_link.group(2)
             target = raw.split("|", 1)[0].split("#", 1)[0].strip()
             if target and not is_embed:
