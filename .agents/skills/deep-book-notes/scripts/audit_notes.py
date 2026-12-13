@@ -22,7 +22,14 @@ BANNED_PHRASES = [
     "需要注意的是",
     "综上所述",
     "由此可见",
+    "本书指出",
+    "该章探讨",
+    "总而言之",
+    "值得注意的是",
+    "值得一提的是",
 ]
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 
 
 def collect_valid_targets(book_dir: Path, vault_root: Path | None) -> set[str]:
@@ -72,6 +79,112 @@ def extract_section(text: str, heading: str, next_heading: str | None = None) ->
     return rest
 
 
+def analyze_prose(text: str, stop_headings: tuple[str, ...] = ("## 我的想法", "## 出现在")) -> tuple[int, float, int]:
+    """Return (sentence_count, avg_sentence_len, short_le12_count) for narrative prose."""
+    lines = text.splitlines()
+    body: list[str] = []
+    in_yaml = False
+    in_code = False
+    skip_section = False
+    for idx, line in enumerate(lines):
+        if idx == 0 and line.strip() == "---":
+            in_yaml = True
+            continue
+        if in_yaml:
+            if line.strip() == "---":
+                in_yaml = False
+            continue
+        s = line.strip()
+        if s in stop_headings:
+            break
+        if s.startswith("## "):
+            skip_section = s in ("## 记下",)
+            continue
+        if skip_section:
+            continue
+        if s.startswith("```") or s.startswith("$$"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        if (
+            not s
+            or s.startswith("#")
+            or s.startswith("![[")
+            or s.startswith("上一篇：")
+            or s.startswith("> [!")
+            or s.startswith("|")
+            or s == "---"
+            or re.match(r"^[-*]?\s*\[\[[^\]]+\]\]\s*$", s)
+        ):
+            continue
+        if s.startswith("> "):
+            s = s[2:].strip()
+        s = s.strip("*_")
+        body.append(s)
+
+    sents = [
+        x.strip(" *_-—「」『』“”‘’（）()•")
+        for x in re.split(r"[。！？]+[」』”’）)\*]*|\n+", "\n".join(body))
+    ]
+    sents = [x for x in sents if len(re.sub(r"[\W_]+", "", x)) > 0]
+    if not sents:
+        return 0, 0.0, 0
+    avg_len = sum(len(x) for x in sents) / len(sents)
+    short_cnt = sum(1 for x in sents if len(x) <= 12)
+    return len(sents), avg_len, short_cnt
+
+
+def find_choppy_captions(text: str) -> list[str]:
+    """Detect image captions split into choppy multi-sentence fragments."""
+    lines = text.splitlines()
+    choppy: list[str] = []
+    for i, line in enumerate(lines):
+        if not line.strip().startswith("![["):
+            continue
+        if i + 1 >= len(lines):
+            continue
+        cap = lines[i + 1].strip()
+        if not cap:
+            continue
+        is_caption = (
+            cap.startswith("*")
+            or cap.startswith("_")
+            or re.match(r"^(?:图|插图)\s*\d+", cap) is not None
+        )
+        if not is_caption:
+            continue
+        parts = [
+            x.strip(" *_-—「」『』“”‘’（）()")
+            for x in re.split(r"[。！？]+[」』”’）)\*]*", cap)
+            if len(re.sub(r"[\W_]+", "", x)) > 0
+        ]
+        if len(parts) > 1 and any(len(p) <= 18 for p in parts):
+            choppy.append(cap[:40])
+    return choppy
+
+
+def check_links_and_embeds(
+    text: str, file_path: Path, valid_targets: set[str]
+) -> tuple[list[str], list[str], set[str]]:
+    broken: list[str] = []
+    missing_embeds: list[str] = []
+    embedded_names: set[str] = set()
+    for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", text):
+        is_embed, raw = m_link.group(1), m_link.group(2)
+        target = raw.split("|", 1)[0].split("#", 1)[0].strip()
+        if not target:
+            continue
+        if is_embed:
+            embedded_names.add(Path(target).name)
+            embed_path = (file_path.parent / target).resolve()
+            if not embed_path.is_file() and target not in valid_targets:
+                missing_embeds.append(target)
+        elif target not in valid_targets:
+            broken.append(target)
+    return broken, missing_embeds, embedded_names
+
+
 def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) -> int:
     ch_dir = book_dir / "章节"
     if not ch_dir.is_dir():
@@ -83,6 +196,7 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
     issues = 0
     shuwaibu_count = 0
     ch_links_map: dict[str, set[str]] = {}
+    all_embedded_names: set[str] = set()
 
     print(f"Auditing: {book_dir} ({len(files)} chapters)")
     for f in files:
@@ -141,8 +255,20 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
             if src_len > 8000 and lines < 60:
                 flags.append(f"too short ({lines} lines for {src_len} source chars)")
 
-        broken = []
-        missing_embeds = []
+        n_sents, avg_len, short_cnt = analyze_prose(text)
+        if n_sents >= 10:
+            short_pct = short_cnt / n_sents
+            if avg_len < 36.0:
+                flags.append(f"telegraphic prose (avg {avg_len:.1f} chars/sent < 36)")
+            if short_pct > 0.15:
+                flags.append(
+                    f"too many clipped sentences <=12 chars ({short_cnt}/{n_sents} = {short_pct:.1%})"
+                )
+
+        choppy_caps = find_choppy_captions(text)
+        if choppy_caps:
+            flags.append(f"choppy image captions ({len(choppy_caps)}, e.g. '{choppy_caps[0]}')")
+
         body_no_nav = re.sub(r"^上一篇：.*$", "", text, flags=re.M)
         body_targets: set[str] = set()
         for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", body_no_nav):
@@ -152,17 +278,8 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
                 body_targets.add(target)
         ch_links_map[f.stem] = body_targets
 
-        for m_link in re.finditer(r"(!?)\[\[([^\]]+)\]\]", text):
-            is_embed, raw = m_link.group(1), m_link.group(2)
-            target = raw.split("|", 1)[0].split("#", 1)[0].strip()
-            if not target:
-                continue
-            if is_embed:
-                embed_path = (f.parent / target).resolve()
-                if not embed_path.is_file() and target not in valid_targets:
-                    missing_embeds.append(target)
-            elif target not in valid_targets:
-                broken.append(target)
+        broken, missing_embeds, embedded_names = check_links_and_embeds(text, f, valid_targets)
+        all_embedded_names.update(embedded_names)
 
         if broken:
             flags.append(f"broken wikilinks: {sorted(set(broken))}")
@@ -179,17 +296,51 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
         issues += 1
         print("  [FAIL] Book has 0 '书外补' callouts across all chapters")
 
+    # Audit MOC / root markdown files
+    for mf in sorted(book_dir.glob("*.md")):
+        mtext = mf.read_text(encoding="utf-8")
+        m_flags: list[str] = []
+        for phrase in BANNED_PHRASES:
+            if phrase in mtext:
+                m_flags.append(f"banned phrase '{phrase}'")
+        m_broken, m_missing, m_emb = check_links_and_embeds(mtext, mf, valid_targets)
+        all_embedded_names.update(m_emb)
+        if m_broken:
+            m_flags.append(f"broken wikilinks: {sorted(set(m_broken))}")
+        if m_missing:
+            m_flags.append(f"missing embeds: {sorted(set(m_missing))}")
+        mn, mavg, mshort = analyze_prose(mtext)
+        if mn >= 4 and mavg < 32.0:
+            m_flags.append(f"telegraphic MOC prose (avg {mavg:.1f} chars/sent < 32)")
+        if m_flags:
+            issues += 1
+            print(f"  [FAIL] {mf.name}: {'; '.join(m_flags)}")
+
     for sub in ("概念", "术语"):
         c_dir = book_dir / sub
         if not c_dir.is_dir():
             continue
         for cf in sorted(c_dir.glob("*.md")):
             ctext = cf.read_text(encoding="utf-8")
+            c_flags: list[str] = []
+            for phrase in BANNED_PHRASES:
+                if phrase in ctext:
+                    c_flags.append(f"banned phrase '{phrase}'")
+            cbroken, cmissing, cemb = check_links_and_embeds(ctext, cf, valid_targets)
+            all_embedded_names.update(cemb)
+            if cbroken:
+                c_flags.append(f"broken wikilinks: {sorted(set(cbroken))}")
+            if cmissing:
+                c_flags.append(f"missing embeds: {sorted(set(cmissing))}")
+            cn, cavg, cshort = analyze_prose(ctext)
+            if sub == "概念" and cn >= 3:
+                if cavg < 32.0:
+                    c_flags.append(f"telegraphic prose (avg {cavg:.1f} chars/sent < 32)")
+                if cshort / cn > 0.25:
+                    c_flags.append(f"too many clipped sentences <=12 chars ({cshort}/{cn})")
             if "## 出现在" not in ctext:
-                issues += 1
-                print(f"  [FAIL] {sub}/{cf.name}: missing '## 出现在'")
-                continue
-            if sub == "概念":
+                c_flags.append("missing '## 出现在'")
+            elif sub == "概念":
                 listed = {
                     raw.split("|", 1)[0].split("#", 1)[0].strip()
                     for raw in re.findall(r"\[\[([^\]]+)\]\]", ctext.split("## 出现在", 1)[1])
@@ -199,11 +350,28 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
                 missing_in_card = sorted(actual - listed)
                 extra_in_card = sorted(listed - actual)
                 if missing_in_card or extra_in_card:
-                    issues += 1
-                    print(
-                        f"  [FAIL] {sub}/{cf.name}: 出现在 mismatch "
-                        f"(missing={missing_in_card}, extra={extra_in_card})"
-                    )
+                    c_flags.append(f"出现在 mismatch (missing={missing_in_card}, extra={extra_in_card})")
+            if c_flags:
+                issues += 1
+                print(f"  [FAIL] {sub}/{cf.name}: {'; '.join(c_flags)}")
+
+    # Audit image coverage: all plates in 图版/ or images/ must be embedded
+    for img_sub in ("图版", "images"):
+        img_dir = book_dir / img_sub
+        if not img_dir.is_dir():
+            continue
+        disk_imgs = sorted(
+            f.name for f in img_dir.iterdir() if f.is_file() and f.suffix.lower() in IMAGE_EXTS
+        )
+        unused = [name for name in disk_imgs if name not in all_embedded_names]
+        if unused:
+            issues += 1
+            sample = ", ".join(unused[:5])
+            more = f" ... (+{len(unused) - 5} more)" if len(unused) > 5 else ""
+            print(
+                f"  [FAIL] {img_sub}/: {len(unused)}/{len(disk_imgs)} unembedded image(s): "
+                f"{sample}{more}"
+            )
 
     print(f"Summary: {len(files)} chapters checked, {issues} issue(s) found.")
     return issues
