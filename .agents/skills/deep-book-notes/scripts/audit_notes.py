@@ -34,20 +34,27 @@ IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".svg"}
 
 def collect_valid_targets(book_dir: Path, vault_root: Path | None) -> set[str]:
     targets = {book_dir.name}
-    targets.update(p.stem for p in book_dir.glob("*.md"))
-    for sub in ("章节", "概念", "术语"):
+    for p in book_dir.glob("*"):
+        if p.is_file():
+            targets.add(p.stem)
+            targets.add(p.name)
+    for sub in ("章节", "概念", "术语", "人物", "索引", "白板"):
         d = book_dir / sub
         if d.is_dir():
-            targets.update(p.stem for p in d.glob("*.md"))
+            for p in d.iterdir():
+                if p.is_file():
+                    targets.add(p.stem)
+                    targets.add(p.name)
     if vault_root and vault_root.is_dir():
         for sibling in vault_root.iterdir():
             if not sibling.is_dir() or sibling.name.startswith("."):
                 continue
             targets.add(sibling.name)
-            for sub in ("概念", "术语", "人物"):
+            for sub in ("章节", "概念", "术语", "人物"):
                 d = sibling / sub
                 if d.is_dir():
-                    targets.update(p.stem for p in d.glob("*.md"))
+                    for p in d.glob("*.md"):
+                        targets.add(p.stem)
     return targets
 
 
@@ -170,9 +177,12 @@ def check_links_and_embeds(
     broken: list[str] = []
     missing_embeds: list[str] = []
     embedded_names: set[str] = set()
-    for m_link in re.finditer(r"(!?)\[\[(.+?)\]\]", text):
+    # Ignore syntax examples inside backtick code spans or fenced code blocks
+    cleaned = re.sub(r"```.*?```", "", text, flags=re.S)
+    cleaned = re.sub(r"`[^`\n]+`", "", cleaned)
+    for m_link in re.finditer(r"(!?)\[\[(.+?)\]\]", cleaned):
         is_embed, raw = m_link.group(1), m_link.group(2)
-        target = raw.split("|", 1)[0].split("#", 1)[0].strip()
+        target = raw.split("|", 1)[0].rstrip("\\").split("#", 1)[0].strip()
         if not target:
             continue
         if is_embed:
@@ -189,6 +199,17 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
     ch_dir = book_dir / "章节"
     if not ch_dir.is_dir():
         raise SystemExit(f"Error: chapter directory not found: {ch_dir}")
+
+    is_phil_history = (
+        (book_dir / "人物").is_dir()
+        and (book_dir / "术语").is_dir()
+        and not (book_dir / "概念").is_dir()
+    )
+    req_sections = (
+        [s for s in REQUIRED_SECTIONS if s != "## 本章概念"]
+        if is_phil_history
+        else REQUIRED_SECTIONS
+    )
 
     valid_targets = collect_valid_targets(book_dir, vault_root)
     src_chars_map = load_source_chars(split_dir)
@@ -209,7 +230,7 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
         if not re.search(r"^上一篇：", text, re.M):
             flags.append("missing navigation line")
 
-        for sec in REQUIRED_SECTIONS:
+        for sec in req_sections:
             if not re.search(rf"(?m)^{re.escape(sec)}\s*$", text):
                 flags.append(f"missing exact heading '{sec}'")
 
