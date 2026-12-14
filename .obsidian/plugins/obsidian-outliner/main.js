@@ -57,9 +57,10 @@ class MoveCursorToPreviousUnfoldedLine {
         const list = this.root.getListUnderCursor();
         const cursor = this.root.getCursor();
         const lines = list.getLinesInfo();
-        const lineNo = lines.findIndex((l) => {
-            return (cursor.ch === l.from.ch + list.getCheckboxLength() &&
-                cursor.line === l.from.line);
+        const lineNo = lines.findIndex((l, i) => {
+            // Only the item's first line has the checkbox; note lines start at their text
+            const contentStart = l.from.ch + (i === 0 ? list.getCheckboxLength() : 0);
+            return cursor.ch === contentStart && cursor.line === l.from.line;
         });
         if (lineNo === 0) {
             this.moveCursorToPreviousUnfoldedItem(root, cursor);
@@ -271,16 +272,49 @@ function isRangesIntersects(a, b) {
     return cmpPos(a[1], b[0]) >= 0 && cmpPos(a[0], b[1]) <= 0;
 }
 function recalculateNumericBullets(root) {
+    const selections = root.getSelections();
+    const positionsByLine = new Map();
+    for (const { anchor, head } of selections) {
+        for (const pos of [anchor, head]) {
+            const positions = positionsByLine.get(pos.line) || [];
+            positions.push(pos);
+            positionsByLine.set(pos.line, positions);
+        }
+    }
+    function renumber(list, bullet, line) {
+        const oldBullet = list.getBullet();
+        const diff = bullet.length - oldBullet.length;
+        list.replateBullet(bullet);
+        if (diff === 0) {
+            return;
+        }
+        const bulletStart = list.getFirstLineIndent().length;
+        const oldBulletEnd = bulletStart + oldBullet.length;
+        const newBulletEnd = bulletStart + bullet.length;
+        for (const pos of positionsByLine.get(line) || []) {
+            if (pos.ch >= oldBulletEnd) {
+                // Keep the marker's right boundary and its following text together.
+                pos.ch += diff;
+            }
+            else if (pos.ch > bulletStart) {
+                // Positions inside a shortened marker must not move into the text.
+                pos.ch = Math.min(pos.ch, newBulletEnd);
+            }
+        }
+    }
+    let line = root.getContentStart().line;
     function visit(parent) {
         let index = 1;
         for (const child of parent.getChildren()) {
             if (/\d+\./.test(child.getBullet())) {
-                child.replateBullet(`${index++}.`);
+                renumber(child, `${index++}.`, line);
             }
+            line += child.getLineCount();
             visit(child);
         }
     }
     visit(root);
+    root.replaceSelections(selections);
 }
 let idSeq = 0;
 class List {
@@ -1928,7 +1962,7 @@ class CreateNewItem {
         const spaceAfterBullet = onChildLevel && hasChildren
             ? list.getChildren()[0].getSpaceAfterBullet()
             : list.getSpaceAfterBullet();
-        const prefix = oldLines[0].match(checkboxRe) ? "[ ] " : "";
+        const prefix = new RegExp(`^${checkboxRe}`).test(oldLines[0]) ? "[ ] " : "";
         const newList = new List(list.getRoot(), indent, bullet, prefix, spaceAfterBullet, prefix + newLines.shift(), false);
         if (newLines.length > 0) {
             newList.setNotesIndent(list.getNotesIndent());
@@ -2219,13 +2253,16 @@ class IndentList {
                 .getFirstLineIndent()
                 .slice(prev.getFirstLineIndent().length);
         }
-        if (indentChars === "") {
+        if (indentChars === "" && parent.getParent()) {
             indentChars = list
                 .getFirstLineIndent()
                 .slice(parent.getFirstLineIndent().length);
         }
         if (indentChars === "" && !list.isEmpty()) {
-            indentChars = list.getChildren()[0].getFirstLineIndent();
+            indentChars = list
+                .getChildren()[0]
+                .getFirstLineIndent()
+                .slice(list.getFirstLineIndent().length);
         }
         if (indentChars === "") {
             indentChars = this.defaultIndentChars;
@@ -2919,22 +2956,55 @@ class VerticalLinesPluginValue {
         }
         return null;
     }
-    recursive(list, parentCtx = {}) {
+    getRenderedIndent(indent, rootIndent, renderedFrom, renderedTo) {
+        if (!indent.startsWith(rootIndent)) {
+            return null;
+        }
+        for (const range of this.view.visibleRanges) {
+            const from = Math.max(renderedFrom, range.from);
+            const to = Math.min(renderedTo, range.to);
+            if (from > to) {
+                continue;
+            }
+            const firstLine = this.editor.offsetToPos(from).line;
+            const lastLine = this.editor.offsetToPos(to).line;
+            for (let line = firstLine; line <= lastLine; line++) {
+                const originOffset = this.editor.posToOffset({
+                    line,
+                    ch: rootIndent.length,
+                });
+                const edgeOffset = this.editor.posToOffset({ line, ch: indent.length });
+                if (originOffset < from ||
+                    edgeOffset > to ||
+                    !this.editor.getLine(line).startsWith(indent)) {
+                    continue;
+                }
+                // A line gap can hide the first row's prefix. Try subsequent rendered
+                // rows in this branch, measuring both boundaries on the same row.
+                const origin = this.view.coordsAtPos(originOffset, -1);
+                const edge = this.view.coordsAtPos(edgeOffset, -1);
+                if (origin && edge) {
+                    return edge.right - origin.left;
+                }
+            }
+        }
+        return null;
+    }
+    recursive(list, parentCtx) {
         const children = list.getChildren();
         if (children.length === 0) {
             return;
         }
+        const indent = list.getFirstLineIndent();
         const fromOffset = this.editor.posToOffset({
             line: list.getFirstLineContentStart().line,
-            ch: list.getFirstLineIndent().length,
+            ch: indent.length,
         });
         const nextSibling = this.getNextSibling(list);
-        const tillOffset = this.editor.posToOffset({
-            line: nextSibling
-                ? nextSibling.getFirstLineContentStart().line - 1
-                : this.lastLine,
-            ch: 0,
-        });
+        const tillLine = nextSibling
+            ? nextSibling.getFirstLineContentStart().line - 1
+            : this.lastLine;
+        const tillOffset = this.editor.posToOffset({ line: tillLine, ch: 0 });
         let visibleFrom = this.view.visibleRanges[0].from;
         let visibleTo = this.view.visibleRanges[this.view.visibleRanges.length - 1].to;
         const zoomRange = this.editor.getZoomRange();
@@ -2946,15 +3016,23 @@ class VerticalLinesPluginValue {
             return;
         }
         const coords = this.view.coordsAtPos(fromOffset, 1);
-        if (!coords) {
-            // Skip this subtree while its starting coordinates are unavailable.
-            // A later editor update can redraw it if the coordinates become available.
+        if (!coords && fromOffset >= visibleFrom) {
             return;
         }
-        if (parentCtx.rootLeft === undefined) {
-            parentCtx.rootLeft = coords.left;
+        const context = parentCtx !== null && parentCtx !== void 0 ? parentCtx : { rootIndent: indent, rootLeft: coords === null || coords === void 0 ? void 0 : coords.left };
+        // A root guide uses the root as its own horizontal origin.
+        const offset = coords && context.rootLeft !== undefined
+            ? coords.right - context.rootLeft
+            : parentCtx
+                ? this.getRenderedIndent(indent, context.rootIndent, coords ? fromOffset : visibleFrom, Math.min(visibleTo, this.editor.posToOffset({
+                    line: tillLine,
+                    ch: this.editor.getLine(tillLine).length,
+                })))
+                : 0;
+        if (offset === null) {
+            return;
         }
-        const left = Math.floor(coords.right - parentCtx.rootLeft);
+        const left = Math.floor(offset);
         const top = visibleFrom > 0 && fromOffset < visibleFrom
             ? -20
             : this.view.lineBlockAt(fromOffset).top;
@@ -2976,7 +3054,7 @@ class VerticalLinesPluginValue {
         }
         for (const child of children) {
             if (!child.isEmpty()) {
-                this.recursive(child, parentCtx);
+                this.recursive(child, context);
             }
         }
     }
@@ -3413,6 +3491,7 @@ class OperationPerformer {
 const bulletSignRe = `(?:[-*+]|\\d+\\.)`;
 const optionalCheckboxRe = `(?:${checkboxRe})?`;
 const listItemWithoutSpacesRe = new RegExp(`^${bulletSignRe}( |\t)`);
+const topLevelListItemRe = new RegExp(`^ {0,3}${bulletSignRe}( |\t)`);
 const listItemRe = new RegExp(`^[ \t]*${bulletSignRe}( |\t)`);
 const stringWithSpacesRe = new RegExp(`^[ \t]+`);
 const parseListItemRe = new RegExp(`^([ \t]*)(${bulletSignRe})( |\t)(${optionalCheckboxRe})(.*)$`);
@@ -3475,9 +3554,10 @@ class Parser {
             if (!this.isListItem(line) && !this.isLineWithIndent(line)) {
                 break;
             }
-            if (this.isListItemWithoutSpaces(line)) {
+            if (this.isTopLevelListItem(line)) {
                 listStartLine = listStartLineLookup;
-                if (listStartLineLookup <= limitFrom) {
+                if (this.isListItemWithoutSpaces(line) &&
+                    listStartLineLookup <= limitFrom) {
                     break;
                 }
             }
@@ -3516,9 +3596,13 @@ class Parser {
                 break;
             }
         }
+        const rootIndent = this.findRootIndent(editor, listStartLine, listEndLine);
+        if (rootIndent === null) {
+            return null;
+        }
         // A segment must start with a top-level item, not orphaned notes/children.
         while (listStartLine <= parsingStartLine &&
-            !this.isListItemWithoutSpaces(editor.getLine(listStartLine))) {
+            this.getListItemIndent(editor.getLine(listStartLine)) !== rootIndent) {
             listStartLine++;
         }
         if (listStartLine > parsingStartLine || listEndLine < parsingStartLine) {
@@ -3530,7 +3614,7 @@ class Parser {
         })));
         let currentParent = root.getRootList();
         let currentList = null;
-        let currentIndent = "";
+        let currentIndent = rootIndent;
         const foldedLines = editor.getAllFoldedLines();
         for (let l = listStartLine; l <= listEndLine; l++) {
             const line = editor.getLine(l);
@@ -3623,6 +3707,27 @@ class Parser {
         }
         return boundaries;
     }
+    findRootIndent(editor, fromLine, toLine) {
+        let minIndent = null;
+        for (let l = fromLine; l <= toLine; l++) {
+            const line = editor.getLine(l);
+            if (!this.isTopLevelListItem(line)) {
+                continue;
+            }
+            const indent = this.getListItemIndent(line);
+            if (minIndent === null || indent.length < minIndent.length) {
+                minIndent = indent;
+                if (minIndent.length === 0) {
+                    break;
+                }
+            }
+        }
+        return minIndent;
+    }
+    getListItemIndent(line) {
+        const match = parseListItemRe.exec(line);
+        return match ? match[1] : null;
+    }
     isEmptyLine(line) {
         return line.length === 0;
     }
@@ -3634,6 +3739,9 @@ class Parser {
     }
     isListItemWithoutSpaces(line) {
         return listItemWithoutSpacesRe.test(line);
+    }
+    isTopLevelListItem(line) {
+        return topLevelListItemRe.test(line);
     }
 }
 
