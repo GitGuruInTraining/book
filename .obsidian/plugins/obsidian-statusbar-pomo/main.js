@@ -626,7 +626,6 @@ function setNumericValue(value, defaultSetting, currentSetting) {
     }
 }
 
-const electron = require("electron");
 const MILLISECS_IN_MINUTE = 60 * 1000;
 class Timer {
     constructor(plugin) {
@@ -830,12 +829,12 @@ class Timer {
     modeRestartingNotification() {
         switch (this.mode) {
             case (0 /* Mode.Pomo */): {
-                new obsidian.Notice(`Restarting pomodoro.`);
+                new obsidian.Notice(`Continuing pomodoro timer.`);
                 break;
             }
             case (1 /* Mode.ShortBreak */):
             case (2 /* Mode.LongBreak */): {
-                new obsidian.Notice(`Restarting break.`);
+                new obsidian.Notice(`Continuing break timer.`);
                 break;
             }
         }
@@ -922,17 +921,9 @@ function showSystemNotification(mode, useEmoji) {
     }
     let emoji = useEmoji ? "🍅" : "";
     let title = `Obsidian Pomodoro ${emoji}`;
-    // Show system notification
-    const Notification = electron.remote.Notification;
-    const n = new Notification({
-        title: title,
-        body: text,
-        silent: true
-    });
-    n.on("click", () => {
-        n.close();
-    });
-    n.show();
+    // Web Notification needs no electron.remote, which Obsidian only keeps as a shim
+    const n = new Notification(title, { body: text, silent: true });
+    n.onclick = () => n.close();
 }
 
 class PomoTimerPlugin extends obsidian.Plugin {
@@ -950,7 +941,7 @@ class PomoTimerPlugin extends obsidian.Plugin {
             /*Adds icon to the left side bar which starts the pomo timer when clicked
               if no timer is currently running, and otherwise quits current timer*/
             if (this.settings.ribbonIcon === true) {
-                this.addRibbonIcon('clock', 'Start pomodoro', () => __awaiter(this, void 0, void 0, function* () {
+                this.addRibbonIcon('timer', 'Start pomodoro', () => __awaiter(this, void 0, void 0, function* () {
                     this.timer.onRibbonIconClick();
                 }));
             }
@@ -959,27 +950,17 @@ class PomoTimerPlugin extends obsidian.Plugin {
               - regular conditional doesn't remove after quit, need unload*/
             this.registerInterval(window.setInterval(() => __awaiter(this, void 0, void 0, function* () { return this.statusBar.setText(yield this.timer.setStatusBarText()); }), 500));
             this.addCommand({
-                id: 'start-satusbar-pomo',
+                id: 'start-statusbar-pomo',
                 name: 'Start pomodoro',
                 icon: 'play',
-                checkCallback: (checking) => {
-                    let leaf = this.app.workspace.activeLeaf;
-                    if (leaf) {
-                        if (!checking) {
-                            this.timer.startTimer(0 /* Mode.Pomo */);
-                        }
-                        return true;
-                    }
-                    return false;
-                }
+                callback: () => this.timer.startTimer(0 /* Mode.Pomo */)
             });
             this.addCommand({
-                id: 'pause-satusbar-pomo',
+                id: 'pause-statusbar-pomo',
                 name: 'Toggle timer pause',
                 icon: 'pause',
                 checkCallback: (checking) => {
-                    let leaf = this.app.workspace.activeLeaf;
-                    if (leaf && this.timer.mode !== 3 /* Mode.NoTimer */) {
+                    if (this.timer.mode !== 3 /* Mode.NoTimer */) {
                         if (!checking) {
                             this.timer.togglePause();
                         }
@@ -989,12 +970,11 @@ class PomoTimerPlugin extends obsidian.Plugin {
                 }
             });
             this.addCommand({
-                id: 'quit-satusbar-pomo',
+                id: 'quit-statusbar-pomo',
                 name: 'Quit timer',
-                icon: 'quit',
+                icon: 'timer-off',
                 checkCallback: (checking) => {
-                    let leaf = this.app.workspace.activeLeaf;
-                    if (leaf && this.timer.mode !== 3 /* Mode.NoTimer */) {
+                    if (this.timer.mode !== 3 /* Mode.NoTimer */) {
                         if (!checking) {
                             this.timer.quitTimer();
                         }
@@ -1003,7 +983,32 @@ class PomoTimerPlugin extends obsidian.Plugin {
                     return false;
                 }
             });
+            this.app.workspace.onLayoutReady(() => this.migrateHotkeys());
         });
+    }
+    // Ids were misspelled 'satusbar' up to 0.1.15: move users' hotkeys to the fixed ids.
+    // hotkeyManager is undocumented, so any failure just leaves the old hotkeys unbound.
+    migrateHotkeys() {
+        try {
+            const hotkeys = this.app.hotkeyManager;
+            let moved = false;
+            for (const cmd of ['start', 'pause', 'quit']) {
+                const oldId = `${this.manifest.id}:${cmd}-satusbar-pomo`;
+                const newId = `${this.manifest.id}:${cmd}-statusbar-pomo`;
+                const keys = hotkeys.customKeys[oldId];
+                if (!keys)
+                    continue;
+                if (!hotkeys.customKeys[newId])
+                    hotkeys.setHotkeys(newId, keys);
+                hotkeys.removeHotkeys(oldId);
+                moved = true;
+            }
+            if (moved)
+                hotkeys.save();
+        }
+        catch (error) {
+            console.log('Could not migrate pomodoro hotkeys', error);
+        }
     }
     //on click, open log file; from Day Planner https://github.com/lynchjames/obsidian-day-planner/blob/c8d4d33af294bde4586a943463e8042c0f6a3a2d/src/status-bar.ts#L53
     openLogFileOnClick() {
