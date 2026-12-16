@@ -171,7 +171,7 @@
   "savedProviderPermissionMode": {
     "claude": "auto"
   },
-  "enableAutoScroll": true,
+  "autoScrollMode": "prompt",
   "enableFlavorTexts": true,
   "deferMathRenderingDuringStreaming": true,
   "enableWidgets": true,

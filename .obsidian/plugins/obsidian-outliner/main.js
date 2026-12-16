@@ -38,8 +38,9 @@ typeof SuppressedError === "function" ? SuppressedError : function (error, suppr
 };
 
 class MoveCursorToPreviousUnfoldedLine {
-    constructor(root) {
+    constructor(root, getLineEnd) {
         this.root = root;
+        this.getLineEnd = getLineEnd;
         this.stopPropagation = false;
         this.updated = false;
     }
@@ -77,6 +78,12 @@ class MoveCursorToPreviousUnfoldedLine {
     moveCursorToPreviousUnfoldedItem(root, cursor) {
         const prev = root.getListUnderLine(cursor.line - 1);
         if (!prev) {
+            // The first item of a list has no previous item: leave the list.
+            if (this.getLineEnd && cursor.line > 0) {
+                this.stopPropagation = true;
+                this.updated = true;
+                root.replaceCursor(this.getLineEnd(cursor.line - 1));
+            }
             return;
         }
         this.stopPropagation = true;
@@ -230,7 +237,10 @@ class ArrowLeftAndCtrlArrowLeftBehaviourOverride {
                 !this.imeDetector.isOpened());
         };
         this.run = (editor) => {
-            return this.operationPerformer.perform((root) => new MoveCursorToPreviousUnfoldedLine(root), editor);
+            return this.operationPerformer.perform((root) => new MoveCursorToPreviousUnfoldedLine(root, (line) => ({
+                line,
+                ch: editor.getLine(line).length,
+            })), editor);
         };
     }
     load() {
@@ -2992,7 +3002,8 @@ class VerticalLinesPluginValue {
     }
     recursive(list, parentCtx) {
         const children = list.getChildren();
-        if (children.length === 0) {
+        // Continuation lines also need a guide, even without nested bullets.
+        if (children.length === 0 && list.getLineCount() === 1) {
             return;
         }
         const indent = list.getFirstLineIndent();
@@ -3053,7 +3064,7 @@ class VerticalLinesPluginValue {
             });
         }
         for (const child of children) {
-            if (!child.isEmpty()) {
+            if (!child.isEmpty() || child.getLineCount() > 1) {
                 this.recursive(child, context);
             }
         }
@@ -3350,6 +3361,15 @@ class ChangesApplicator {
         if (oldTmp === newTmp) {
             return null;
         }
+        // Keep unchanged text out of the replacement, including the last line of
+        // a folded subtree. Otherwise undo maps the fold's end to the start of
+        // that replaced line and leaves the restored child visible after it.
+        let prefix = 0;
+        while (prefix < oldTmp.length && oldTmp[prefix] === newTmp[prefix]) {
+            prefix++;
+        }
+        changeFrom.ch += prefix;
+        newTmp = newTmp.slice(prefix);
         return {
             replacement: newTmp,
             changeFrom,
