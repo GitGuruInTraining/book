@@ -2884,6 +2884,7 @@ class VerticalLinesPluginValue {
         this.parser = parser;
         this.view = view;
         this.lineElements = [];
+        this.markerMargin = null;
         this.waitForEditor = () => {
             const editor = getEditorFromState(this.view.state);
             if (!editor) {
@@ -2949,6 +2950,7 @@ class VerticalLinesPluginValue {
         if (update.docChanged ||
             update.viewportChanged ||
             update.geometryChanged ||
+            (update.selectionSet && this.markerMargin === null) ||
             update.transactions.some((tr) => tr.reconfigured)) {
             this.scheduleRecalculate();
         }
@@ -3104,6 +3106,24 @@ class VerticalLinesPluginValue {
         const cmContent = this.view.contentDOM;
         const cmContentContainer = cmContent.parentElement;
         const cmSizer = cmContentContainer.parentElement;
+        if (!this.view.dom.closest(".is-live-preview")) {
+            this.markerMargin = null;
+        }
+        else {
+            const bullet = cmContent.querySelector(".cm-formatting-list .list-bullet");
+            const marker = bullet === null || bullet === void 0 ? void 0 : bullet.closest(".cm-formatting-list");
+            if (marker) {
+                const rect = bullet.getBoundingClientRect();
+                // Match native marker padding and glyph width, not an assumed ch width.
+                // Center the existing 5px click target (and its 1px stroke at x=2px).
+                this.markerMargin =
+                    rect.left +
+                        rect.width / 2 -
+                        marker.getBoundingClientRect().left -
+                        2.5;
+            }
+            // Keep the last measurement when scrolling past all rendered bullets.
+        }
         /**
          * Obsidian can add additional elements into Content Manager.
          * The most obvious case is the 'embedded-backlinks' core plugin that adds a menu inside a Content Manager.
@@ -3134,6 +3154,7 @@ class VerticalLinesPluginValue {
             e.setCssStyles({
                 top: l.top + "px",
                 left: l.left + "px",
+                marginLeft: this.markerMargin === null ? "" : this.markerMargin + "px",
                 height: l.height,
             });
             e.show();
