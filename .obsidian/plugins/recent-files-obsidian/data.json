@@ -1,16 +1,20 @@
 {
   "recentFiles": [
     {
+      "basename": "01 奇特的起源",
+      "path": "艺术的故事/章节/01 奇特的起源.md"
+    },
+    {
+      "basename": "02 追求永恒的艺术",
+      "path": "艺术的故事/章节/02 追求永恒的艺术.md"
+    },
+    {
       "basename": "阅读计划",
       "path": "阅读计划.md"
     },
     {
       "basename": "README",
       "path": "README.md"
-    },
-    {
-      "basename": "01 奇特的起源",
-      "path": "艺术的故事/章节/01 奇特的起源.md"
     },
     {
       "basename": "00 导论",
@@ -195,10 +199,6 @@
     {
       "basename": "03 民族志",
       "path": "人类学的邀请/章节/03 民族志.md"
-    },
-    {
-      "basename": "02 人类学和文化",
-      "path": "人类学的邀请/章节/02 人类学和文化.md"
     }
   ],
   "omittedPaths": [],
