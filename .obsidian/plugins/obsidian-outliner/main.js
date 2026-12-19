@@ -182,6 +182,18 @@ class MyEditor {
     triggerOnKeyDown(e) {
         view.runScopeHandlers(this.view, e, "editor");
     }
+    isImageEmbedSelected() {
+        var _a, _b;
+        const viewDom = (_a = this.view) === null || _a === void 0 ? void 0 : _a.dom;
+        if (!viewDom) {
+            return false;
+        }
+        if ((_b = viewDom.parentElement) === null || _b === void 0 ? void 0 : _b.classList.contains("mod-image-selected")) {
+            return true;
+        }
+        const contentDom = this.view.contentDOM;
+        return Array.from(contentDom.querySelectorAll(".image-embed.is-selected")).some((selected) => selected.closest(".cm-content") === contentDom);
+    }
     getZoomRange() {
         if (!window.ObsidianZoomPlugin) {
             return null;
@@ -1340,6 +1352,7 @@ class DragAndDrop {
         const pos = editor.offsetToPos(posOffset);
         const root = this.parser.parse(editor, pos);
         if (!root) {
+            new obsidian.Notice("Outliner cannot drag this list structure. Check indented text or code blocks, or move the item with cut and paste.", 5000);
             return;
         }
         const list = root.getListUnderLine(pos.line);
@@ -1396,7 +1409,7 @@ class DragAndDrop {
             new obsidian.Notice(`The item cannot be moved. The page content changed during the move.`, 5000);
             return;
         }
-        this.operationPerformer.eval(root, new MoveListToDifferentPosition(root, list, dropVariant.placeToMove, dropVariant.whereToMove, this.obisidian.getDefaultIndentChars()), editor);
+        this.operationPerformer.applyOperation(root, new MoveListToDifferentPosition(root, list, dropVariant.placeToMove, dropVariant.whereToMove, this.obisidian.getDefaultIndentChars()), editor);
     }
     highlightDraggingLines() {
         const { state } = this;
@@ -1823,7 +1836,7 @@ class EditorSelectionsBehaviourOverride {
                 return;
             }
             if (this.settings.expandSelection) {
-                const { shouldStopPropagation } = this.operationPerformer.eval(root, new ExpandSelectionToFullItems(root), editor);
+                const { shouldStopPropagation } = this.operationPerformer.applyOperation(root, new ExpandSelectionToFullItems(root), editor);
                 if (shouldStopPropagation) {
                     return;
                 }
@@ -1832,12 +1845,12 @@ class EditorSelectionsBehaviourOverride {
                 return;
             }
             {
-                const { shouldStopPropagation } = this.operationPerformer.eval(root, new KeepCursorOutsideFoldedLines(root), editor);
+                const { shouldStopPropagation } = this.operationPerformer.applyOperation(root, new KeepCursorOutsideFoldedLines(root), editor);
                 if (shouldStopPropagation) {
                     return;
                 }
             }
-            this.operationPerformer.eval(root, new KeepCursorWithinListContent(root), editor);
+            this.operationPerformer.applyOperation(root, new KeepCursorWithinListContent(root), editor);
         };
     }
     load() {
@@ -1903,6 +1916,7 @@ class CreateNewItem {
         return this.skippedInsideCodeblock;
     }
     perform() {
+        var _a, _b;
         const { root } = this;
         if (!root.hasSingleSelection()) {
             return;
@@ -1925,7 +1939,7 @@ class CreateNewItem {
         if (cursor.ch < lineUnderCursor.from.ch) {
             return;
         }
-        const { oldLines, newLines } = lines.reduce((acc, line) => {
+        let { oldLines, newLines } = lines.reduce((acc, line) => {
             if (cursor.line > line.from.line) {
                 acc.oldLines.push(line.text);
             }
@@ -1972,6 +1986,24 @@ class CreateNewItem {
         const spaceAfterBullet = onChildLevel && hasChildren
             ? list.getChildren()[0].getSpaceAfterBullet()
             : list.getSpaceAfterBullet();
+        const checkbox = (_b = (_a = new RegExp(`^${checkboxRe}`).exec(lines[0].text)) === null || _a === void 0 ? void 0 : _a[0]) !== null && _b !== void 0 ? _b : "";
+        const atContentStart = oldLines[0] === checkbox;
+        const afterCheckboxWhitespace = checkbox.length > 0 &&
+            oldLines[0].startsWith(checkbox) &&
+            /^[ \t]*$/.test(oldLines[0].slice(checkbox.length));
+        const insertBefore = this.after &&
+            (!zoomRange || lines[0].from.line !== zoomRange.from.line) &&
+            !onChildLevel &&
+            selection.from === selection.to &&
+            cursor.line === lines[0].from.line &&
+            (atContentStart || afterCheckboxWhitespace) &&
+            newLines.some((line) => line.length > 0);
+        // Before any task text, insert above the untouched item, preserving its
+        // checkbox, spacing, notes, children and folding state instead of splitting.
+        if (insertBefore) {
+            oldLines = lines.map((line) => line.text);
+            newLines = [""];
+        }
         const prefix = new RegExp(`^${checkboxRe}`).test(oldLines[0]) ? "[ ] " : "";
         const newList = new List(list.getRoot(), indent, bullet, prefix, spaceAfterBullet, prefix + newLines.shift(), false);
         if (newLines.length > 0) {
@@ -1984,14 +2016,14 @@ class CreateNewItem {
             list.addBeforeAll(newList);
         }
         else {
-            if (this.after && (!childIsFolded || !endOfLine)) {
+            if (this.after && !insertBefore && (!childIsFolded || !endOfLine)) {
                 const children = list.getChildren();
                 for (const child of children) {
                     list.removeChild(child);
                     newList.addAfterAll(child);
                 }
             }
-            if (this.after) {
+            if (this.after && !insertBefore) {
                 list.getParent().addAfter(list, newList);
             }
             else {
@@ -1999,10 +2031,16 @@ class CreateNewItem {
             }
         }
         list.replaceLines(oldLines);
-        const newListStart = newList.getFirstLineContentStart();
+        // Extra spaces/tabs count as content characters: only offset zero keeps
+        // typing above; an offset cursor stays at its original position below.
+        const keepCursorOnOriginal = insertBefore && !atContentStart;
+        const cursorStart = (keepCursorOnOriginal ? list : newList).getFirstLineContentStart();
         root.replaceCursor({
-            line: newListStart.line,
-            ch: newListStart.ch + prefix.length,
+            line: cursorStart.line,
+            ch: cursorStart.ch +
+                (keepCursorOnOriginal
+                    ? selection.from - lines[0].from.ch
+                    : prefix.length),
         });
         recalculateNumericBullets(root);
     }
@@ -2109,8 +2147,11 @@ class EnterBehaviourOverride {
         this.obsidianSettings = obsidianSettings;
         this.parser = parser;
         this.operationPerformer = operationPerformer;
-        this.check = () => {
-            return this.settings.overrideEnterBehaviour && !this.imeDetector.isOpened();
+        this.check = (editor) => {
+            return (Boolean(editor) &&
+                this.settings.overrideEnterBehaviour &&
+                !this.imeDetector.isOpened() &&
+                !editor.isImageEmbedSelected());
         };
         this.run = (editor) => {
             const root = this.parser.parse(editor);
@@ -2121,7 +2162,7 @@ class EnterBehaviourOverride {
                 };
             }
             if (this.settings.enterOutdentsEmptyListItem) {
-                const res = this.operationPerformer.eval(root, new OutdentListIfItsEmpty(root), editor);
+                const res = this.operationPerformer.applyOperation(root, new OutdentListIfItsEmpty(root), editor);
                 if (res.shouldStopPropagation) {
                     return res;
                 }
@@ -2132,7 +2173,7 @@ class EnterBehaviourOverride {
                 const getZoomRange = {
                     getZoomRange: () => zoomRange,
                 };
-                const res = this.operationPerformer.eval(root, new CreateNewItem(root, defaultIndentChars, getZoomRange, true, this.settings.enterOutdentsEmptyListItem), editor);
+                const res = this.operationPerformer.applyOperation(root, new CreateNewItem(root, defaultIndentChars, getZoomRange, true, this.settings.enterOutdentsEmptyListItem), editor);
                 if (res.shouldUpdate && zoomRange) {
                     editor.tryRefreshZoom(zoomRange.from.line);
                 }
@@ -2800,19 +2841,17 @@ class SystemInfoModal extends obsidian.Modal {
             },
         };
         const text = JSON.stringify(data, null, 2);
-        const pre = this.contentEl.createEl("pre");
-        pre.setText(text);
-        pre.addClass("outliner-system-info");
-        const button = this.contentEl.createEl("button");
-        button.setText("Copy and Close");
-        button.onClickEvent(() => {
-            navigator.clipboard
-                .writeText("```json\n" + text + "\n```")
-                .then(() => this.close())
-                .catch((error) => {
-                console.error("Failed to copy system information", error);
-            });
+        const label = this.contentEl.createEl("label", {
+            text: "Press Cmd+C (macOS) or Ctrl+C to copy.",
         });
+        const textarea = label.createEl("textarea", {
+            cls: "outliner-system-info",
+        });
+        textarea.value = "```json\n" + text + "\n```";
+        textarea.readOnly = true;
+        textarea.spellcheck = false;
+        textarea.focus();
+        textarea.select();
     }
 }
 class SystemInfo {
@@ -3255,7 +3294,7 @@ class VimOBehaviourOverride {
                     getZoomRange: () => zoomRange,
                 };
                 const op = new CreateNewItem(root, defaultIndentChars, getZoomRange, operatorArgs.after, true);
-                const res = operationPerformer.eval(root, op, editor);
+                const res = operationPerformer.applyOperation(root, op, editor);
                 if (op.wasSkippedInsideCodeblock()) {
                     // Code blocks inside list items get no new bullet; open a plain
                     // line instead, as Vim would. Other no-op cases (e.g. an empty
@@ -3508,7 +3547,7 @@ class OperationPerformer {
         this.parser = parser;
         this.changesApplicator = changesApplicator;
     }
-    eval(root, op, editor) {
+    applyOperation(root, op, editor) {
         const prevRoot = root.clone();
         op.perform();
         if (op.shouldUpdate()) {
@@ -3525,7 +3564,7 @@ class OperationPerformer {
             return { shouldUpdate: false, shouldStopPropagation: false };
         }
         const op = cb(root);
-        return this.eval(root, op, editor);
+        return this.applyOperation(root, op, editor);
     }
 }
 
