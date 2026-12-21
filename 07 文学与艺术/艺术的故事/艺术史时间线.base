@@ -1,0 +1,92 @@
+filters:
+  and:
+    - book == "艺术的故事"
+    - file.ext == "md"
+properties:
+  file.name:
+    displayName: 名称
+  type:
+    displayName: 卡片类型
+  stage:
+    displayName: 阶段
+  period:
+    displayName: 年代
+  chapter:
+    displayName: 主出章
+  role:
+    displayName: 分量
+  kind:
+    displayName: 概念分类
+  source:
+    displayName: 来源
+  predecessor:
+    displayName: 承接/反对
+views:
+  - type: table
+    name: 人物时间线
+    filters:
+      and:
+        - type == "人物"
+    groupBy:
+      property: stage
+      direction: ASC
+    order:
+      - file.name
+      - period
+      - role
+      - chapter
+      - predecessor
+  - type: table
+    name: 骨架人物
+    filters:
+      and:
+        - type == "人物"
+        - role == "骨架"
+    groupBy:
+      property: stage
+      direction: ASC
+    order:
+      - file.name
+      - period
+      - chapter
+      - predecessor
+  - type: table
+    name: 概念按阶段
+    filters:
+      and:
+        - type == "概念"
+    groupBy:
+      property: stage
+      direction: ASC
+    order:
+      - file.name
+      - kind
+      - period
+      - source
+      - predecessor
+  - type: table
+    name: 概念按类型
+    filters:
+      and:
+        - type == "概念"
+    groupBy:
+      property: kind
+      direction: ASC
+    order:
+      - file.name
+      - stage
+      - period
+      - source
+      - predecessor
+  - type: table
+    name: 书外补概念
+    filters:
+      and:
+        - type == "概念"
+        - source == "书外补"
+    order:
+      - file.name
+      - kind
+      - stage
+      - period
+      - predecessor
