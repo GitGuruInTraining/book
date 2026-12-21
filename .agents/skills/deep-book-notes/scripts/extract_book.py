@@ -116,7 +116,7 @@ tags:
 """
 
 
-def build_moc(book: str, author: str, index: list[dict]) -> str:
+def build_moc(book: str, author: str, index: list[dict], category: str = "") -> str:
     rows = "\n".join(
         f"| {item['id']} | （待填写） | [[{Path(item['file']).stem}]] |"
         for item in index
@@ -124,6 +124,8 @@ def build_moc(book: str, author: str, index: list[dict]) -> str:
     return f"""---
 title: {yq(book)}
 type: moc
+category: {yq(category) if category else '""'}
+domains: []
 book: {yq(book)}
 author: {yq(author)}
 status: 待读
@@ -157,6 +159,7 @@ def main() -> None:
     parser.add_argument("--book", type=str, default=None, help="Book title used in Obsidian stubs")
     parser.add_argument("--vault-root", type=Path, default=None, help="Obsidian vault root directory")
     parser.add_argument("--stubs", action="store_true", help="Create MOC and chapter stub files in vault")
+    parser.add_argument("--category", type=str, default="", help="Canonical MOC category label")
     args = parser.parse_args()
 
     if not args.epub.is_file():
@@ -224,7 +227,7 @@ def main() -> None:
                 )
         moc_path = book_dir / f"{book_title}.md"
         if not moc_path.exists():
-            moc_path.write_text(build_moc(book_title, meta["author"], index), encoding="utf-8")
+            moc_path.write_text(build_moc(book_title, meta["author"], index, args.category), encoding="utf-8")
         print(f"Initialized Obsidian stubs under {book_dir}")
 
 

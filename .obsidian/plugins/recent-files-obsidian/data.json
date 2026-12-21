@@ -1,16 +1,20 @@
 {
   "recentFiles": [
     {
+      "basename": "全库书目",
+      "path": "全库书目.base"
+    },
+    {
+      "basename": "阅读计划",
+      "path": "阅读计划.md"
+    },
+    {
       "basename": "笔记转换进度",
       "path": "笔记转换进度.md"
     },
     {
       "basename": "README",
       "path": "README.md"
-    },
-    {
-      "basename": "阅读计划",
-      "path": "阅读计划.md"
     },
     {
       "basename": "艺术的故事",
@@ -195,10 +199,6 @@
     {
       "basename": "12 血缘和地缘",
       "path": "乡土中国/章节/12 血缘和地缘.md"
-    },
-    {
-      "basename": "10 无为政治",
-      "path": "乡土中国/章节/10 无为政治.md"
     }
   ],
   "omittedPaths": [],

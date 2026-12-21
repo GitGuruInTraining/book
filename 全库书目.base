@@ -1,25 +1,25 @@
 filters:
   and:
-    - 'type == "moc"'
-    - 'file.ext == "md"'
+    - type == "moc"
+    - file.ext == "md"
 properties:
   file.name:
-    displayName: "书名"
+    displayName: 书名
   category:
-    displayName: "学科分类"
+    displayName: 学科分类
   domains:
-    displayName: "跨界标签"
+    displayName: 跨界标签
   author:
-    displayName: "作者"
+    displayName: 作者
   year:
-    displayName: "年份"
+    displayName: 年份
   publisher:
-    displayName: "出版社"
+    displayName: 出版社
   status:
-    displayName: "阅读状态"
+    displayName: 阅读状态
 views:
   - type: table
-    name: "按学科分类"
+    name: 按学科分类
     groupBy:
       property: category
       direction: ASC
@@ -30,7 +30,7 @@ views:
       - domains
       - status
   - type: cards
-    name: "书架卡片"
+    name: 书架卡片
     groupBy:
       property: category
       direction: ASC
@@ -41,7 +41,7 @@ views:
       - year
       - status
   - type: table
-    name: "按阅读状态"
+    name: 按阅读状态
     groupBy:
       property: status
       direction: ASC
@@ -52,7 +52,7 @@ views:
       - year
       - domains
   - type: table
-    name: "全部书目"
+    name: 全部书目
     order:
       - file.name
       - category
