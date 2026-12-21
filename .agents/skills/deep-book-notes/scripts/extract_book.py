@@ -91,13 +91,14 @@ def split_markdown_chapters(markdown_text: str) -> list[tuple[str, str]]:
     return [("Full Text", markdown_text)]
 
 
-def build_chapter_stub(book: str, num: str, title: str, prev_name: str, next_name: str) -> str:
+def build_chapter_stub(book: str, num: str, title: str, prev_name: str, next_name: str, mode: str = "standard") -> str:
     heading = f"{num} {title}"
     ch_val = int(num) if num.isdigit() else yq(num)
+    mode_line = "mode: 文学\n" if mode == "文学" else ""
     return f"""---
 title: {yq(heading)}
 type: 章节
-book: {yq(book)}
+{mode_line}book: {yq(book)}
 chapter: {ch_val}
 status: 待读
 prev: {yq(f"[[{prev_name}]]")}
@@ -142,15 +143,16 @@ def resolve_category(raw: str) -> tuple[str, str]:
     return s, s
 
 
-def build_moc(book: str, author: str, index: list[dict], category: str = "") -> str:
+def build_moc(book: str, author: str, index: list[dict], category: str = "", mode: str = "standard") -> str:
     rows = "\n".join(
         f"| {item['id']} | （待填写） | [[{Path(item['file']).stem}]] |"
         for item in index
     )
+    mode_line = "mode: 文学\n" if mode == "文学" else ""
     return f"""---
 title: {yq(book)}
 type: moc
-category: {yq(category) if category else '""'}
+{mode_line}category: {yq(category) if category else '""'}
 domains: []
 book: {yq(book)}
 author: {yq(author)}
@@ -186,6 +188,7 @@ def main() -> None:
     parser.add_argument("--vault-root", type=Path, default=None, help="Obsidian vault root directory")
     parser.add_argument("--stubs", action="store_true", help="Create MOC and chapter stub files in vault")
     parser.add_argument("--category", type=str, default="", help="Canonical MOC category label")
+    parser.add_argument("--mode", type=str, default="standard", choices=["standard", "文学"], help="Note structure mode")
     args = parser.parse_args()
 
     if not args.epub.is_file():
@@ -249,12 +252,12 @@ def main() -> None:
             target = ch_dir / item["file"]
             if not target.exists():
                 target.write_text(
-                    build_chapter_stub(book_title, item["id"], item["title"], prev_name, next_name),
+                    build_chapter_stub(book_title, item["id"], item["title"], prev_name, next_name, args.mode),
                     encoding="utf-8",
                 )
         moc_path = book_dir / f"{book_title}.md"
         if not moc_path.exists():
-            moc_path.write_text(build_moc(book_title, meta["author"], index, clean_cat), encoding="utf-8")
+            moc_path.write_text(build_moc(book_title, meta["author"], index, clean_cat, args.mode), encoding="utf-8")
         print(f"Initialized Obsidian stubs under {book_dir}")
 
 

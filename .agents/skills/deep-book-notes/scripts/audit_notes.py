@@ -16,6 +16,13 @@ REQUIRED_SECTIONS = [
     "## 我的想法",
 ]
 
+LITERARY_REQUIRED_SECTIONS = [
+    "## 摘句",
+    "## 人物与意象",
+    "## 分歧与留白",
+    "## 我的想法",
+]
+
 BANNED_PHRASES = [
     "作者认为",
     "本章讨论了",
@@ -114,7 +121,7 @@ def analyze_prose(text: str, stop_headings: tuple[str, ...] = ("## 我的想法"
         if s in stop_headings:
             break
         if s.startswith("## "):
-            skip_section = s in ("## 记下",)
+            skip_section = s in ("## 记下", "## 摘句")
             continue
         if skip_section:
             continue
@@ -233,13 +240,15 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
         text = f.read_text(encoding="utf-8")
         lines = len(text.splitlines())
         flags = []
+        is_literary = bool(re.search(r"(?m)^mode:\s*文学\s*$", text))
+        ch_req_sections = LITERARY_REQUIRED_SECTIONS if is_literary else req_sections
 
         if not text.startswith("---\n"):
             flags.append("missing YAML frontmatter")
         if not re.search(r"^上一篇：", text, re.M):
             flags.append("missing navigation line")
 
-        for sec in req_sections:
+        for sec in ch_req_sections:
             if not re.search(rf"(?m)^{re.escape(sec)}\s*$", text):
                 flags.append(f"missing exact heading '{sec}'")
 
@@ -250,33 +259,45 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
         if "书外补" in text:
             shuwaibu_count += 1
 
-        bj_part = extract_section(text, "## 边界与当下", "## 记下")
-        if bj_part:
-            if "**前提边界" not in bj_part:
-                flags.append("missing '**前提边界**' in 边界与当下")
-            if not any(k in bj_part for k in ("**当代变形", "**当代残留", "**现代变形")):
-                flags.append("missing '**当代变形**' in 边界与当下")
+        if is_literary:
+            zj_part = extract_section(text, "## 摘句", "## 人物与意象")
+            if zj_part:
+                quote_lines = [l for l in zj_part.splitlines() if l.strip().startswith("> ") and not l.strip().startswith("> [!")]
+                if len(quote_lines) < 2:
+                    flags.append(f"## 摘句 should include >= 2 verbatim '>' quote lines (found {len(quote_lines)})")
+            fq_part = extract_section(text, "## 分歧与留白", "## 我的想法")
+            if fq_part:
+                fq_bullets = [l for l in fq_part.splitlines() if l.strip().startswith("- ")]
+                if len(fq_bullets) < 2:
+                    flags.append(f"## 分歧与留白 should use >= 2 '- ' bullets (found {len(fq_bullets)})")
+        else:
+            bj_part = extract_section(text, "## 边界与当下", "## 记下")
+            if bj_part:
+                if "**前提边界" not in bj_part:
+                    flags.append("missing '**前提边界**' in 边界与当下")
+                if not any(k in bj_part for k in ("**当代变形", "**当代残留", "**现代变形")):
+                    flags.append("missing '**当代变形**' in 边界与当下")
 
-        jx_part = extract_section(text, "## 记下", "## 核对")
-        if jx_part:
-            bullets = [l for l in jx_part.splitlines() if l.strip().startswith("- ")]
-            if len(bullets) < 3:
-                flags.append(f"## 记下 should use '- ' bullets (found {len(bullets)})")
+            jx_part = extract_section(text, "## 记下", "## 核对")
+            if jx_part:
+                bullets = [l for l in jx_part.splitlines() if l.strip().startswith("- ")]
+                if len(bullets) < 3:
+                    flags.append(f"## 记下 should use '- ' bullets (found {len(bullets)})")
 
-        he_part = extract_section(text, "## 核对", "## 我的想法")
-        if he_part:
-            q_lines = re.findall(r"^\d+\.\s+(.+)$", he_part, re.M)
-            open_q = sum(1 for q in q_lines if "开放题" in q or "不设标准答案" in q)
-            closed_q = len(q_lines) - open_q
-            answers = len(re.findall(r"^>\s*\[!question\]-\s*参考", he_part, re.M))
-            if len(q_lines) < 3:
-                flags.append(f"too few quiz questions ({len(q_lines)})")
-            if len(q_lines) > 5:
-                flags.append(f"too many quiz questions ({len(q_lines)} > 5)")
-            if open_q < 1:
-                flags.append("missing open-ended quiz question")
-            if answers < closed_q:
-                flags.append(f"quiz answers ({answers}) < closed questions ({closed_q})")
+            he_part = extract_section(text, "## 核对", "## 我的想法")
+            if he_part:
+                q_lines = re.findall(r"^\d+\.\s+(.+)$", he_part, re.M)
+                open_q = sum(1 for q in q_lines if "开放题" in q or "不设标准答案" in q)
+                closed_q = len(q_lines) - open_q
+                answers = len(re.findall(r"^>\s*\[!question\]-\s*参考", he_part, re.M))
+                if len(q_lines) < 3:
+                    flags.append(f"too few quiz questions ({len(q_lines)})")
+                if len(q_lines) > 5:
+                    flags.append(f"too many quiz questions ({len(q_lines)} > 5)")
+                if open_q < 1:
+                    flags.append("missing open-ended quiz question")
+                if answers < closed_q:
+                    flags.append(f"quiz answers ({answers}) < closed questions ({closed_q})")
 
         m = re.match(r"(\d+)", f.name)
         if m:
