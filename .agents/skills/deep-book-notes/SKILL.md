@@ -27,9 +27,9 @@ description: >-
 - **已有笔记改写升级**（已有 `<book>/章节/*.md` 与拆分原文）：跳过建 stub，直接读取每章原文切片与现有章节 YAML/概念卡列表，进入阶段 2。
 
 ### 阶段 1：原文提取与防重扫描
-1. 对 EPUB 文件，运行 [extract_book.py](./scripts/extract_book.py) 抽出干净 Markdown 全文并按目录/标题切片，必要时加 `--stubs` 生成 `<book>/<book>.md` MOC、`<book>/章节/*.md` 及 `<book>/概念/` 目录：
+1. 对 EPUB 文件，运行 [extract_book.py](./scripts/extract_book.py) 抽出干净 Markdown 全文并按目录/标题切片，必要时加 `--stubs --category "<领域名>"` 在对应分类文件夹（`01 思维与方法`–`09 数理与科学`）下直接生成 `<VaultRoot>/<分类目录>/<BookTitle>/`、MOC 首页、`<book>/章节/*.md` 及 `<book>/概念/` 目录：
    ```bash
-   python scripts/extract_book.py "<input.epub>" "<work_dir>" --book "<BookTitle>" --vault-root "<VaultRoot>" --stubs
+   python scripts/extract_book.py "<input.epub>" "<work_dir>" --book "<BookTitle>" --vault-root "<VaultRoot>" --category "<领域名>" --stubs
    ```
    PDF 文件先用 `pdftotext`（或分页读取工具）抽取文本并按章节边界写入 `chapters_split/`。
 2. 扫描 `<BookDir>/概念/` 以及关联书目的 `概念/` 或 `术语/` 目录，列出**库内已有的概念卡白名单**（同一概念直接 `[[wikilink]]` 复用，禁止重开同名卡）。

@@ -116,6 +116,32 @@ tags:
 """
 
 
+CATEGORY_FOLDERS = {
+    "思维与方法": "01 思维与方法",
+    "哲学与思想": "02 哲学与思想",
+    "社会与田野": "03 社会与田野",
+    "政治与法治": "04 政治与法治",
+    "经济与商业": "05 经济与商业",
+    "历史与演进": "06 历史与演进",
+    "文学与艺术": "07 文学与艺术",
+    "心理与行为": "08 心理与行为",
+    "数理与科学": "09 数理与科学",
+}
+
+
+def resolve_category(raw: str) -> tuple[str, str]:
+    """Return (clean_yaml_category, physical_folder_name)."""
+    s = raw.strip()
+    if not s:
+        return "", ""
+    if s in CATEGORY_FOLDERS:
+        return s, CATEGORY_FOLDERS[s]
+    for clean, folder in CATEGORY_FOLDERS.items():
+        if s == folder:
+            return clean, folder
+    return s, s
+
+
 def build_moc(book: str, author: str, index: list[dict], category: str = "") -> str:
     rows = "\n".join(
         f"| {item['id']} | （待填写） | [[{Path(item['file']).stem}]] |"
@@ -209,7 +235,8 @@ def main() -> None:
     if args.stubs:
         if not args.vault_root:
             raise SystemExit("Error: --vault-root is required when --stubs is enabled.")
-        book_dir = args.vault_root / book_title
+        clean_cat, cat_folder = resolve_category(args.category)
+        book_dir = (args.vault_root / cat_folder / book_title) if cat_folder else (args.vault_root / book_title)
         ch_dir = book_dir / "章节"
         concept_dir = book_dir / "概念"
         ch_dir.mkdir(parents=True, exist_ok=True)
@@ -227,7 +254,7 @@ def main() -> None:
                 )
         moc_path = book_dir / f"{book_title}.md"
         if not moc_path.exists():
-            moc_path.write_text(build_moc(book_title, meta["author"], index, args.category), encoding="utf-8")
+            moc_path.write_text(build_moc(book_title, meta["author"], index, clean_cat), encoding="utf-8")
         print(f"Initialized Obsidian stubs under {book_dir}")
 
 

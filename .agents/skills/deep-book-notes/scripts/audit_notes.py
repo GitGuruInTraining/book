@@ -46,9 +46,18 @@ def collect_valid_targets(book_dir: Path, vault_root: Path | None) -> set[str]:
                     targets.add(p.stem)
                     targets.add(p.name)
     if vault_root and vault_root.is_dir():
-        for sibling in vault_root.iterdir():
-            if not sibling.is_dir() or sibling.name.startswith("."):
+        book_roots: list[Path] = []
+        for entry in vault_root.iterdir():
+            if not entry.is_dir() or entry.name.startswith(".") or entry.name == "源书籍":
                 continue
+            if (entry / f"{entry.name}.md").is_file() or (entry / "章节").is_dir():
+                book_roots.append(entry)
+            else:
+                for nested in entry.iterdir():
+                    if nested.is_dir() and not nested.name.startswith("."):
+                        if (nested / f"{nested.name}.md").is_file() or (nested / "章节").is_dir():
+                            book_roots.append(nested)
+        for sibling in book_roots:
             targets.add(sibling.name)
             for sub in ("章节", "概念", "术语", "人物"):
                 d = sibling / sub
