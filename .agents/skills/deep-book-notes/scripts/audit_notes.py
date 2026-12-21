@@ -406,6 +406,33 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
                 issues += 1
                 print(f"  [FAIL] {sub}/{cf.name}: {'; '.join(c_flags)}")
 
+    # Audit timeline-linked 人物/ cards when present (only cards using stage: schema)
+    p_dir = book_dir / "人物"
+    if p_dir.is_dir():
+        for pf in sorted(p_dir.glob("*.md")):
+            ptext = pf.read_text(encoding="utf-8")
+            if not re.search(r"(?m)^stage:\s*.+$", ptext):
+                continue
+            p_flags: list[str] = []
+            for req_key in ("stage", "period", "chapter", "role", "predecessor"):
+                if not re.search(rf"(?m)^{req_key}:\s*.+$", ptext):
+                    p_flags.append(f"missing YAML '{req_key}'")
+            for phrase in BANNED_PHRASES:
+                if phrase in ptext:
+                    p_flags.append(f"banned phrase '{phrase}'")
+            pbroken, pmissing, pemb = check_links_and_embeds(ptext, pf, valid_targets)
+            all_embedded_names.update(pemb)
+            if pbroken:
+                p_flags.append(f"broken wikilinks: {sorted(set(pbroken))}")
+            if pmissing:
+                p_flags.append(f"missing embeds: {sorted(set(pmissing))}")
+            pn, pavg, pshort = analyze_prose(ptext)
+            if pn >= 3 and pavg < 36.0:
+                p_flags.append(f"telegraphic prose (avg {pavg:.1f} chars/sent < 36)")
+            if p_flags:
+                issues += 1
+                print(f"  [FAIL] 人物/{pf.name}: {'; '.join(p_flags)}")
+
     # Audit image coverage: all plates in 图版/ or images/ must be embedded
     for img_sub in ("图版", "images"):
         img_dir = book_dir / img_sub
