@@ -94,7 +94,7 @@ def split_markdown_chapters(markdown_text: str) -> list[tuple[str, str]]:
 def build_chapter_stub(book: str, num: str, title: str, prev_name: str, next_name: str, mode: str = "standard") -> str:
     heading = f"{num} {title}"
     ch_val = int(num) if num.isdigit() else yq(num)
-    mode_line = "mode: 文学\n" if mode == "文学" else ""
+    mode_line = f"mode: {mode}\n" if mode in ("文学", "历史") else ""
     return f"""---
 title: {yq(heading)}
 type: 章节
@@ -148,7 +148,7 @@ def build_moc(book: str, author: str, index: list[dict], category: str = "", mod
         f"| {item['id']} | （待填写） | [[{Path(item['file']).stem}]] |"
         for item in index
     )
-    mode_line = "mode: 文学\n" if mode == "文学" else ""
+    mode_line = f"mode: {mode}\n" if mode in ("文学", "历史") else ""
     return f"""---
 title: {yq(book)}
 type: moc
@@ -188,7 +188,7 @@ def main() -> None:
     parser.add_argument("--vault-root", type=Path, default=None, help="Obsidian vault root directory")
     parser.add_argument("--stubs", action="store_true", help="Create MOC and chapter stub files in vault")
     parser.add_argument("--category", type=str, default="", help="Canonical MOC category label")
-    parser.add_argument("--mode", type=str, default="standard", choices=["standard", "文学"], help="Note structure mode")
+    parser.add_argument("--mode", type=str, default="standard", choices=["standard", "历史", "文学"], help="Note structure mode")
     args = parser.parse_args()
 
     if not args.epub.is_file():

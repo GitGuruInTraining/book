@@ -23,6 +23,13 @@ LITERARY_REQUIRED_SECTIONS = [
     "## 我的想法",
 ]
 
+HISTORY_REQUIRED_SECTIONS = [
+    "## 延伸词条",
+    "## 脉络对照",
+    "## 记下",
+    "## 我的想法",
+]
+
 BANNED_PHRASES = [
     "作者认为",
     "本章讨论了",
@@ -241,7 +248,13 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
         lines = len(text.splitlines())
         flags = []
         is_literary = bool(re.search(r"(?m)^mode:\s*文学\s*$", text))
-        ch_req_sections = LITERARY_REQUIRED_SECTIONS if is_literary else req_sections
+        is_history = bool(re.search(r"(?m)^mode:\s*历史\s*$", text))
+        if is_literary:
+            ch_req_sections = LITERARY_REQUIRED_SECTIONS
+        elif is_history:
+            ch_req_sections = HISTORY_REQUIRED_SECTIONS
+        else:
+            ch_req_sections = req_sections
 
         if not text.startswith("---\n"):
             flags.append("missing YAML frontmatter")
@@ -270,6 +283,17 @@ def audit_book(book_dir: Path, vault_root: Path | None, split_dir: Path | None) 
                 fq_bullets = [l for l in fq_part.splitlines() if l.strip().startswith("- ")]
                 if len(fq_bullets) < 2:
                     flags.append(f"## 分歧与留白 should use >= 2 '- ' bullets (found {len(fq_bullets)})")
+        elif is_history:
+            ml_part = extract_section(text, "## 脉络对照", "## 记下")
+            if ml_part:
+                ml_bullets = [l for l in ml_part.splitlines() if l.strip().startswith("- ")]
+                if len(ml_bullets) < 2:
+                    flags.append(f"## 脉络对照 should use >= 2 '- ' bullets (found {len(ml_bullets)})")
+            jx_part = extract_section(text, "## 记下", "## 我的想法")
+            if jx_part:
+                bullets = [l for l in jx_part.splitlines() if l.strip().startswith("- ")]
+                if len(bullets) < 3:
+                    flags.append(f"## 记下 should use '- ' bullets (found {len(bullets)})")
         else:
             bj_part = extract_section(text, "## 边界与当下", "## 记下")
             if bj_part:
