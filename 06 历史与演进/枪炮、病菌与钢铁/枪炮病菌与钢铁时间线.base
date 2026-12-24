@@ -1,0 +1,52 @@
+filters:
+  and:
+    - book == "枪炮、病菌与钢铁"
+    - file.ext == "md"
+    - type == "概念"
+properties:
+  file.name:
+    displayName: 概念
+  kind:
+    displayName: 维度
+  stage:
+    displayName: 阶段
+  period:
+    displayName: 年代
+  source:
+    displayName: 来源
+  predecessor:
+    displayName: 承接/对照
+views:
+  - type: table
+    name: 按阶段时间线
+    groupBy:
+      property: stage
+      direction: ASC
+    order:
+      - file.name
+      - kind
+      - period
+      - source
+      - predecessor
+  - type: table
+    name: 按维度分类
+    groupBy:
+      property: kind
+      direction: ASC
+    order:
+      - file.name
+      - stage
+      - period
+      - source
+      - predecessor
+  - type: table
+    name: 书外补概念
+    filters:
+      and:
+        - source == "书外补"
+    order:
+      - file.name
+      - kind
+      - stage
+      - period
+      - predecessor
